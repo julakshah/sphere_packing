@@ -39,37 +39,44 @@ def ang_to_vect(ang):
   vect = torch.stack([torch.cos(ang),torch.sin(ang)])
   return vect
 
-
-
 if __name__ == "__main__":
-  fig, ax = plt.subplots()
-  ax.add_artist(plt.Circle((0, 0), 1, fill=False))  # unit circle outline
-  ax.set_aspect(1)
-  ax.set_xlim(-1.2, 1.2)
-  ax.set_ylim(-1.2, 1.2)
+    fig, ax = plt.subplots()
+    ax.add_artist(plt.Circle((0, 0), 1, fill=False))
+    ax.set_aspect(1)
+    ax.set_xlim(-1.2, 1.2)
+    ax.set_ylim(-1.2, 1.2)
 
-  # create the points once, then just move them
-  points = ax.scatter([1, -1], [0, 0], s=80, c=["tab:blue", "tab:red"])
-  title = ax.set_title("")
+    fixed_pts = ax.scatter([], [], s=80, c="tab:blue")
+    moving_pt = ax.scatter([], [], s=80, c="tab:red")
+    title = ax.set_title("")
+    plt.ion()
 
-  theta = torch.tensor([0.0, 2.5], requires_grad=True)
-  opt = torch.optim.Adam([theta], lr=0.05)
+    placed = [ang_to_vect(torch.tensor(0.0))]
 
-  plt.ion()  # interactive mode: don't block on draw
-  for i in range(100):
-      opt.zero_grad()
-      x = ang_to_vect(theta[0])
-      y = ang_to_vect(theta[1])
-      dot = x @ y
-      loss = (0.5 - dot) ** 2
-      loss.backward()
-      opt.step()
+    for n in range(5):
+        theta = torch.tensor([2 * np.pi * np.random.rand()], requires_grad=True)
+        opt = torch.optim.Adam([theta], lr=0.05)
 
-      # update plot (detach so matplotlib gets plain numbers, not graph tensors)
-      pos = [x.detach().numpy(), y.detach().numpy()]
-      points.set_offsets(pos)
-      title.set_text(f"step {i}   <x,y> = {dot.item():.4f}")
-      plt.pause(0.05)  # redraws the figure and sleeps 50 ms
+        for step in range(300):
+            opt.zero_grad()
+            y = ang_to_vect(theta[0])
+            dots = torch.stack([p @ y for p in placed])
 
-  plt.ioff()
-  plt.show()  # keeps the final frame open
+            touch = (0.5 - dots[-1]) ** 2
+            overlap = (torch.relu(dots[:-1] - 0.5) ** 2).sum()
+            loss = touch + overlap
+            loss.backward()
+            opt.step()
+
+            fixed_pts.set_offsets(np.array([p.numpy() for p in placed]))
+            moving_pt.set_offsets(y.detach().numpy()[None, :])
+            title.set_text(f"sphere {n + 2}, step {step}, loss = {loss.item():.2e}")
+            plt.pause(0.02)
+
+            if loss.item() < 1e-10:
+                break
+
+        placed.append(ang_to_vect(theta[0]).detach())
+
+    plt.ioff()
+    plt.show()
